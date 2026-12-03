@@ -1,0 +1,8 @@
+.pio/
+.venv/
+dist/
+.DS_Store
+# your Wi-Fi password lives here
+src/secrets.h
+# old 3.5" preview
+weekly-preview.png
