@@ -168,14 +168,59 @@ const Rect BTN_DONE = {610, 20, 160, 64};
 Rect themeTile(int i) { return {30 + (i % 3) * 255, 146 + (i / 3) * 74, 230, 64}; }
 const Rect BTN_DIM = {30, 328, 100, 60};
 const Rect BTN_BRIGHT = {670, 328, 100, 60};
-const Rect BTN_PAST = {30, 404, 370, 62};   // opens the past-days editor
-const Rect BTN_RESET = {420, 404, 350, 62}; // tap twice to clear all counts
+const Rect BTN_PAST = {30, 404, 230, 62};   // opens the past-days editor
+const Rect BTN_CLOCK = {285, 404, 230, 62}; // opens the clock screen (time zone, 12/24 hour)
+const Rect BTN_RESET = {540, 404, 230, 62}; // tap twice to clear all counts
+
+// clock screen
+const Rect TZ_PREV = {30, 150, 110, 96};
+const Rect TZ_NEXT = {660, 150, 110, 96};
+const Rect BTN_H12 = {30, 376, 360, 84};
+const Rect BTN_H24 = {410, 376, 360, 84};
 
 // past-days editor
 const Rect BTN_PREV = {30, 120, 110, 96};   // one day further back
 const Rect BTN_NEXT = {660, 120, 110, 96};  // one day forward (up to today)
 const int EDIT_STEPS[4] = {-5, -1, 1, 5};
 Rect editBtn(int i) { return {30 + i * 190, 376, 170, 84}; }
+
+// ---- time zones (picked in Settings > Clock; TIMEZONE in config.h is the default) ----
+struct Zone { const char *name; const char *tz; };
+const Zone ZONES[] = {
+  {"HAWAII", "HST10"},
+  {"ALASKA", "AKST9AKDT,M3.2.0,M11.1.0"},
+  {"US PACIFIC", "PST8PDT,M3.2.0,M11.1.0"},
+  {"ARIZONA", "MST7"},
+  {"US MOUNTAIN", "MST7MDT,M3.2.0,M11.1.0"},
+  {"US CENTRAL", "CST6CDT,M3.2.0,M11.1.0"},
+  {"US EASTERN", "EST5EDT,M3.2.0,M11.1.0"},
+  {"ATLANTIC", "AST4ADT,M3.2.0,M11.1.0"},
+  {"SAO PAULO", "<-03>3"},
+  {"UTC", "UTC0"},
+  {"UK / IRELAND", "GMT0BST,M3.5.0/1,M10.5.0"},
+  {"CENTRAL EUROPE", "CET-1CEST,M3.5.0,M10.5.0/3"},
+  {"EASTERN EUROPE", "EET-2EEST,M3.5.0/3,M10.5.0/4"},
+  {"INDIA", "IST-5:30"},
+  {"CHINA", "CST-8"},
+  {"JAPAN", "JST-9"},
+  {"SYDNEY", "AEST-10AEDT,M10.1.0,M4.1.0/3"},
+  {"NEW ZEALAND", "NZST-12NZDT,M9.5.0,M4.1.0/3"},
+};
+const int ZONE_COUNT = sizeof ZONES / sizeof ZONES[0];
+int zoneIndex = -1;        // -1 = TIMEZONE from config.h when it isn't in the list
+bool use24h = USE_24_HOUR;
+const char *tzString() { return zoneIndex >= 0 ? ZONES[zoneIndex].tz : TIMEZONE; }
+const char *zoneName() { return zoneIndex >= 0 ? ZONES[zoneIndex].name : "CUSTOM"; }
+int defaultZone() {
+  for (int i = 0; i < ZONE_COUNT; i++)
+    if (strcmp(ZONES[i].tz, TIMEZONE) == 0) return i;
+  return -1;
+}
+void applyZone(int i) {
+  zoneIndex = i < -1 || i >= ZONE_COUNT ? defaultZone() : i;
+  setenv("TZ", tzString(), 1);
+  tzset();
+}
 
 // ---- state ----
 Preferences prefs;
@@ -185,6 +230,7 @@ uint32_t flashUntil = 0;
 uint16_t flashColor = 0;
 bool settingsOpen = false;
 bool editorOpen = false;      // the past-days editor
+bool clockOpen = false;       // the clock screen (time zone, 12/24 hour)
 bool editorChanged = false;   // something was edited (saved right away on DONE, not 2 minutes later)
 int editAgo = 1;              // which day the editor shows (0 = today, 1 = yesterday, ...)
 uint32_t resetArmedAt = 0;    // Reset All was tapped once; a second tap within 4 s confirms
@@ -264,6 +310,8 @@ void save() {
   saveDueAt = 0;
   prefs.putInt("theme", themeIndex);
   prefs.putInt("bright", brightness);
+  prefs.putInt("tz", zoneIndex);
+  prefs.putBool("h24", use24h);
   prefs.putBytes("hist", hist.counts, sizeof hist.counts);
   prefs.putLong("hbase", hist.base);
   prefs.putInt("hbest", hist.frozenBest);
@@ -292,8 +340,8 @@ void handleSerial() {
     if (c == '\n' || c == '\r') {
       if (line.startsWith("T")) {
         long long epoch = atoll(line.c_str() + 1);
-        // (settime.py also sends the Mac's UTC offset; it's ignored so the TIMEZONE rule in
-        // config.h, with its daylight-saving dates, always decides the local time.)
+        // (settime.py also sends the computer's UTC offset; it's ignored so the time zone picked
+        // in Settings > Clock, with its daylight-saving dates, always decides the local time.)
         struct timeval tv = {(time_t)epoch, 0};
         settimeofday(&tv, nullptr);
         rtcWrite(tv.tv_sec);  // so the time survives unplugging (needs the coin cell)
@@ -320,9 +368,9 @@ void handleSerial() {
         int hy, hm, hd;
         civilFromDay(hist.base, hy, hm, hd);
         Serial.printf("count=%d yesterday=%d week=%d month=%d streak=%d best=%d today=%04d-%02d-%02d clock_chip=%s now=%ld "
-                      "chip=%ld wifi=%s internet_time=%s\n", count, hist.get(1), hist.weekTotal(), hist.monthTotal(), hist.streak(),
+                      "chip=%ld wifi=%s internet_time=%s zone=%s 24h=%d\n", count, hist.get(1), hist.weekTotal(), hist.monthTotal(), hist.streak(),
                       hist.best(), hy, hm, hd, rt ? "valid" : "not set / lost power", (long)time(nullptr), (long)rt,
-                      wifi, ntpSyncedAt ? "synced" : "not yet");
+                      wifi, ntpSyncedAt ? "synced" : "not yet", zoneName(), use24h);
         Serial.print("last 14 days (today first):");
         for (int i = 0; i < 14; i++) Serial.printf(" %d", hist.get(i));
         Serial.println();
@@ -419,7 +467,7 @@ void drawScreen() {
     time_t t = time(nullptr);
     struct tm lt;
     localtime_r(&t, &lt);
-    if (USE_24_HOUR) {
+    if (use24h) {
       strftime(buf, sizeof buf, "%H:%M", &lt);
     } else {
       int h12 = lt.tm_hour % 12 == 0 ? 12 : lt.tm_hour % 12;
@@ -429,7 +477,7 @@ void drawScreen() {
     frame.setTextColor(C_TEXT);
     frame.setTextDatum(baseline_left);
     frame.drawString(buf, 30, 80);
-    if (!USE_24_HOUR) {
+    if (!use24h) {
       int tw = frame.textWidth(buf);
       useFont(3);
       frame.setTextColor(C_DIM);
@@ -519,8 +567,7 @@ void onTimeSynced(struct timeval *tv) {
 
 void connectWifi() {
   if (strlen(WIFI_SSID) == 0) {
-    setenv("TZ", TIMEZONE, 1);
-    tzset();
+    applyZone(zoneIndex);
     return;
   }
   wifiStartedAt = millis();
@@ -528,7 +575,7 @@ void connectWifi() {
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   sntp_set_time_sync_notification_cb(onTimeSynced);
-  configTzTime(TIMEZONE, "pool.ntp.org", "time.google.com");  // syncs once connected
+  configTzTime(tzString(), "pool.ntp.org", "time.google.com");  // syncs once connected
 }
 
 // ---- settings screen ----
@@ -613,7 +660,10 @@ void drawSettings() {
   useFont(3);
   frame.setTextDatum(baseline_center);
   frame.setTextColor(C_TEXT);
-  frame.drawString("EDIT PAST DAYS", BTN_PAST.x + BTN_PAST.w / 2, centerBaseline(BTN_PAST.y + BTN_PAST.h / 2, 3));
+  frame.drawString("PAST DAYS", BTN_PAST.x + BTN_PAST.w / 2, centerBaseline(BTN_PAST.y + BTN_PAST.h / 2, 3));
+  frame.fillRoundRect(BTN_CLOCK.x, BTN_CLOCK.y, BTN_CLOCK.w, BTN_CLOCK.h, 9, C_SUB_BG);
+  outlineBox(BTN_CLOCK, 9, C_DIM);
+  frame.drawString("CLOCK", BTN_CLOCK.x + BTN_CLOCK.w / 2, centerBaseline(BTN_CLOCK.y + BTN_CLOCK.h / 2, 3));
   if (resetArmed()) {
     frame.fillRoundRect(BTN_RESET.x, BTN_RESET.y, BTN_RESET.w, BTN_RESET.h, 9, C_ADD_DOWN);
     frame.setTextColor(C_BG);
@@ -628,6 +678,92 @@ void drawSettings() {
   present();
 }
 
+// ---- clock screen: time zone + 12/24 hour ----
+void drawClockScreen() {
+  frame.fillScreen(C_BG);
+  useFont(6);
+  frame.setTextColor(C_TEXT);
+  frame.setTextDatum(baseline_left);
+  frame.drawString("CLOCK", 30, 80);
+  frame.fillRoundRect(BTN_DONE.x, BTN_DONE.y, BTN_DONE.w, BTN_DONE.h, 9, C_TEXT);
+  useFont(3);
+  frame.setTextColor(C_BG);
+  frame.setTextDatum(baseline_center);
+  frame.drawString("DONE", BTN_DONE.x + BTN_DONE.w / 2, centerBaseline(BTN_DONE.y + BTN_DONE.h / 2, 3));
+  frame.drawFastHLine(30, 104, W - 60, C_LINE);
+
+  // time zone:  [<]  US CENTRAL  [>]
+  useFont(3);
+  frame.setTextColor(C_DIM);
+  frame.setTextDatum(baseline_left);
+  frame.drawString("TIME ZONE", 30, 138);
+  for (const Rect *b : {&TZ_PREV, &TZ_NEXT}) {
+    frame.fillRoundRect(b->x, b->y, b->w, b->h, 9, C_SUB_BG);
+    outlineBox(*b, 9, C_DIM);
+  }
+  useFont(6);
+  frame.setTextColor(C_TEXT);
+  frame.setTextDatum(baseline_center);
+  frame.drawString("<", TZ_PREV.x + TZ_PREV.w / 2, centerBaseline(TZ_PREV.y + TZ_PREV.h / 2, 6));
+  frame.drawString(">", TZ_NEXT.x + TZ_NEXT.w / 2, centerBaseline(TZ_NEXT.y + TZ_NEXT.h / 2, 6));
+  useFont(4);
+  frame.drawString(zoneName(), W / 2, centerBaseline(TZ_PREV.y + TZ_PREV.h / 2, 4));
+
+  // what the clock will show
+  if (timeValid()) {
+    char buf[16];
+    time_t t = time(nullptr);
+    struct tm lt;
+    localtime_r(&t, &lt);
+    if (use24h) strftime(buf, sizeof buf, "%H:%M", &lt);
+    else snprintf(buf, sizeof buf, "%d:%02d %s", lt.tm_hour % 12 ? lt.tm_hour % 12 : 12, lt.tm_min,
+                  lt.tm_hour < 12 ? "AM" : "PM");
+    useFont(5);
+    frame.setTextColor(C_TEXT);
+    frame.drawString(buf, W / 2, centerBaseline(298, 5));
+  } else {
+    useFont(3);
+    frame.setTextColor(C_DIM);
+    frame.drawString("CLOCK NOT SET", W / 2, centerBaseline(298, 3));
+  }
+
+  // 12 / 24 hour
+  useFont(3);
+  frame.setTextColor(C_DIM);
+  frame.setTextDatum(baseline_left);
+  frame.drawString("HOURS", 30, 362);
+  frame.setTextDatum(baseline_center);
+  const Rect *hb[2] = {&BTN_H12, &BTN_H24};
+  const char *hl[2] = {"12 HOUR", "24 HOUR"};
+  for (int i = 0; i < 2; i++) {
+    const Rect &r = *hb[i];
+    bool sel = use24h == (i == 1);
+    frame.fillRoundRect(r.x, r.y, r.w, r.h, 9, sel ? C_TEXT : C_SUB_BG);
+    if (!sel) outlineBox(r, 9, C_DIM);
+    useFont(4);
+    frame.setTextColor(sel ? C_BG : C_DIM);
+    frame.drawString(hl[i], r.x + r.w / 2, centerBaseline(r.y + r.h / 2, 4));
+  }
+  present();
+}
+
+void handleClockTap(int x, int y) {
+  settingsTouchedAt = millis();
+  if (BTN_DONE.hit(x, y)) {
+    clockOpen = false;
+  } else if (TZ_PREV.hit(x, y) || TZ_NEXT.hit(x, y)) {
+    int step = TZ_NEXT.hit(x, y) ? 1 : -1;
+    int i = zoneIndex < 0 ? (step > 0 ? 0 : ZONE_COUNT - 1) : (zoneIndex + step + ZONE_COUNT) % ZONE_COUNT;
+    applyZone(i);
+    lastMinute = -1;  // redraw the clock everywhere
+    requestSave();
+  } else if (BTN_H12.hit(x, y) || BTN_H24.hit(x, y)) {
+    use24h = BTN_H24.hit(x, y);
+    requestSave();
+  }
+  dirty = true;
+}
+
 void handleSettingsTap(int x, int y) {
   settingsTouchedAt = millis();
   if (!BTN_RESET.hit(x, y)) resetArmedAt = 0;  // any other tap cancels a pending reset
@@ -637,6 +773,9 @@ void handleSettingsTap(int x, int y) {
     settingsOpen = false;
     editorOpen = true;
     editAgo = 1;
+  } else if (BTN_CLOCK.hit(x, y)) {
+    settingsOpen = false;
+    clockOpen = true;
   } else if (BTN_RESET.hit(x, y)) {
     if (resetArmed()) {  // second tap: clear everything
       hist.clear();
@@ -893,6 +1032,15 @@ void handleTouch() {
     return;
   }
 
+  if (clockOpen) {
+    if (down && !wasDown && millis() - lastAction > 150) {
+      handleClockTap(x, y);
+      lastAction = millis();
+    }
+    wasDown = down;
+    return;
+  }
+
   if (settingsOpen) {
     if (down && !wasDown && millis() - lastAction > 150) {
       handleSettingsTap(x, y);
@@ -1010,6 +1158,8 @@ void setup() {
     save();  // store it in the new format right away, so this import only ever runs once
   }
 
+  applyZone(prefs.isKey("tz") ? prefs.getInt("tz", -1) : defaultZone());  // before Wi-Fi uses it
+  use24h = prefs.getBool("h24", USE_24_HOUR);
   connectWifi();
   time_t rt = rtcRead();
   if (rt > 1700000000) {  // the clock chip kept time while unplugged
@@ -1088,8 +1238,8 @@ void loop() {
       dirty = true;
     }
     // settings close by themselves after 30 seconds of no taps
-    if (settingsOpen && millis() - settingsTouchedAt > 30000) {
-      settingsOpen = false;
+    if ((settingsOpen || clockOpen) && millis() - settingsTouchedAt > 30000) {
+      settingsOpen = clockOpen = false;
       dirty = true;
     }
     if (editorOpen && millis() - settingsTouchedAt > 60000) {  // the editor closes after 1 minute of no taps
@@ -1106,6 +1256,8 @@ void loop() {
       dirty = false;
       if (editorOpen) {
         drawEditor();
+      } else if (clockOpen) {
+        drawClockScreen();
       } else if (settingsOpen) {
         drawSettings();
       } else {

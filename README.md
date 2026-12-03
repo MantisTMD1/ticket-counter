@@ -13,7 +13,8 @@ A 5" touchscreen for your desk that counts tickets you've closed.
 - A celebration plays the first time you hit the goal each day (tap to close it). Preview: [celebration.gif](celebration.gif)
 - Resets to 0 at midnight and shows yesterday's total
 - **Settings** (gear icon, top right): 6 color themes (Matrix, Amber, Ice, Synth, Mono, Ruby) and screen brightness. Both are saved. See [themes.png](themes.png)
-- **Edit Past Days** (in Settings): pick any of the last 60 days and add or remove tickets. The week, month and streak totals update.
+- **Clock** (in Settings): pick your time zone (18 common ones, daylight saving included) and 12- or 24-hour time.
+- **Past Days** (in Settings): pick any of the last 60 days and add or remove tickets. The week, month and streak totals update.
 - **Reset All** (in Settings): tap twice to clear every count.
 - The clock keeps time while unplugged (battery-backed clock chip), syncs over Wi-Fi at startup, and re-syncs every night at 3 AM.
 - Remembers the count when unplugged (it saves 2 minutes after your last tap, because writing to flash makes this screen glitch for a moment)
@@ -55,13 +56,9 @@ After that, the board only needs power. Plug it into your computer, a phone char
    Or from a terminal: `pip install esptool`, then `esptool.py --chip esp32s3 write_flash 0x0 ticket-counter-crowpanel-5in.bin`
 4. Set the clock once (see [Setting the clock without Wi-Fi](#setting-the-clock-without-wi-fi)). The battery-backed clock chip keeps the time after that.
 
-The ready-made firmware uses the **default settings**:
-- US Central time
-- No Wi-Fi
-- A daily goal of 10 and a weekly goal of 50
-- 12-hour clock
+Then pick your time zone under **Settings (gear) → Clock**.
 
-To change any of these, use Option B.
+The ready-made firmware has no Wi-Fi, a daily goal of 10 and a weekly goal of 50. To change these, use Option B.
 
 ### Option B: build it yourself (your own Wi-Fi, time zone and goals)
 
@@ -70,8 +67,8 @@ To change any of these, use Option B.
    - `secrets.h` is in `.gitignore`, so your password stays off GitHub.
    - If your Wi-Fi needs a login page or a username, skip this step and use `settime.py` (below).
 2. Open `src/config.h` and set:
-   - `TIMEZONE`: pick yours from the list in the file.
-   - `DAILY_GOAL`, `WEEKLY_GOAL`, `CELEBRATE_SECONDS` and `USE_24_HOUR`.
+   - `DAILY_GOAL`, `WEEKLY_GOAL` and `CELEBRATE_SECONDS`.
+   - `TIMEZONE` / `USE_24_HOUR` are only the starting values. You can change both on the board under Settings → Clock.
    - The button text, with `ADD_TEXT` / `SUB_TEXT`.
 3. Build and upload:
 

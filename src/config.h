@@ -12,13 +12,13 @@
 #define WIFI_PASS ""
 #endif
 
-// Your time zone (POSIX format). Common ones:
+// Default time zone (POSIX format); you can also pick one on the board in Settings > Clock. Common ones:
 //   US Eastern  "EST5EDT,M3.2.0,M11.1.0"     US Central "CST6CDT,M3.2.0,M11.1.0"
 //   US Mountain "MST7MDT,M3.2.0,M11.1.0"     US Pacific "PST8PDT,M3.2.0,M11.1.0"
 //   Arizona     "MST7"                       UK         "GMT0BST,M3.5.0/1,M10.5.0"
 #define TIMEZONE "CST6CDT,M3.2.0,M11.1.0"
 
-#define USE_24_HOUR false
+#define USE_24_HOUR false  // default; also changeable in Settings > Clock
 
 // Daily goal: a celebration plays the first time you reach it each day.
 #define DAILY_GOAL 10

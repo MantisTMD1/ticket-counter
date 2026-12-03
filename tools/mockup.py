@@ -124,15 +124,37 @@ def settings_screen(T, sel, brightness=70, armed=False):
         x = 152 + i * (segw + 6)
         on = (i + 1) * 10 <= brightness
         box(d, (x, 340, segw, 36), 4, fill=T["text"] if on else T["panel"], outline=None if on else T["line"])
-    past, reset = (30, 404, 370, 62), (420, 404, 350, 62)
-    box(d, past, 9, fill=T["panel"], outline=T["dim"], width=3)
-    text(im, "EDIT PAST DAYS", past[0] + past[2] // 2, cb(past[1] + past[3] // 2, 3), 3, T["text"], "c")
+    past, clock, reset = (30, 404, 230, 62), (285, 404, 230, 62), (540, 404, 230, 62)
+    for r, lab in ((past, "PAST DAYS"), (clock, "CLOCK")):
+        box(d, r, 9, fill=T["panel"], outline=T["dim"], width=3)
+        text(im, lab, r[0] + r[2] // 2, cb(r[1] + r[3] // 2, 3), 3, T["text"], "c")
     if armed:
         box(d, reset, 9, fill=T["hi"])
         text(im, "TAP AGAIN", reset[0] + reset[2] // 2, cb(reset[1] + reset[3] // 2, 3), 3, T["bg"], "c")
     else:
         box(d, reset, 9, fill=T["panel"], outline=T["dim"], width=3)
         text(im, "RESET ALL", reset[0] + reset[2] // 2, cb(reset[1] + reset[3] // 2, 3), 3, T["dim"], "c")
+    return im
+
+
+def clock_screen(T, zone="US CENTRAL", time_str="2:07 PM", h24=False):
+    im = Image.new("RGB", (W, H), T["bg"])
+    d = ImageDraw.Draw(im)
+    text(im, "CLOCK", 30, 80, 6, T["text"])
+    box(d, (610, 20, 160, 64), 9, fill=T["text"])
+    text(im, "DONE", 690, cb(52, 3), 3, T["bg"], "c")
+    d.line([30, 104, 769, 104], fill=T["line"])
+    text(im, "TIME ZONE", 30, 138, 3, T["dim"])
+    for r, ch in (((30, 150, 110, 96), "<"), ((660, 150, 110, 96), ">")):
+        box(d, r, 9, fill=T["panel"], outline=T["dim"], width=3)
+        text(im, ch, r[0] + r[2] // 2, cb(r[1] + r[3] // 2, 6), 6, T["text"], "c")
+    text(im, zone, 400, cb(198, 4), 4, T["text"], "c")
+    text(im, time_str, 400, cb(298, 5), 5, T["text"], "c")
+    text(im, "HOURS", 30, 362, 3, T["dim"])
+    for i, (r, lab) in enumerate((((30, 376, 360, 84), "12 HOUR"), ((410, 376, 360, 84), "24 HOUR"))):
+        sel = h24 == (i == 1)
+        box(d, r, 9, fill=T["text"] if sel else T["panel"], outline=None if sel else T["dim"], width=3)
+        text(im, lab, r[0] + r[2] // 2, cb(r[1] + r[3] // 2, 4), 4, T["bg"] if sel else T["dim"], "c")
     return im
 
 
@@ -233,7 +255,7 @@ def save_gif(frames, path, frame_ms=60):
 
 if __name__ == "__main__":
     m = THEMES[0]
-    stack([framed(main_screen(m), 1), framed(settings_screen(m, 0), 1), framed(editor_screen(m), 1)]).save(os.path.join(ROOT, "mockup.png"))
+    stack([framed(main_screen(m), 1), framed(settings_screen(m, 0), 1), framed(clock_screen(m), 1), framed(editor_screen(m), 1)]).save(os.path.join(ROOT, "mockup.png"))
     stack([framed(main_screen(t), 1) for t in THEMES], cols=2).save(os.path.join(ROOT, "themes.png"))
     save_gif(celebration_frames(m), os.path.join(ROOT, "celebration.gif"))
     save_gif(celebration_frames(m, weekly=True), os.path.join(ROOT, "celebration-weekly.gif"))
