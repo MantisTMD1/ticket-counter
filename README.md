@@ -1,6 +1,6 @@
 # Ticket Counter
 
-A 5" touchscreen for your desk that counts tickets you've closed.
+A 5" touchscreen for your desk that counts tickets you've closed. It runs on the [Elecrow CrowPanel Advance 5.0"](https://www.amazon.com/dp/B0FX59YQGX).
 
 - **Big green "+ Closed" button:** add a closed ticket (the number flashes green)
 - **Smaller "– Undo" button:** remove one you added by mistake
@@ -24,6 +24,8 @@ A 5" touchscreen for your desk that counts tickets you've closed.
 ## 1. The board
 
 **Elecrow CrowPanel Advance 5.0" HMI (ESP32-S3, 800×480 IPS touch), hardware V1.2 or later.**
+
+Buy it on Amazon: https://www.amazon.com/dp/B0FX59YQGX
 
 The screen, touch and backlight settings come from Elecrow's own example code for this board:
 - The panel uses a 16-bit parallel RGB connection.
